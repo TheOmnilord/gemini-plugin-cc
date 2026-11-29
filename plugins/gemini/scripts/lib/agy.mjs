@@ -7,14 +7,18 @@
 // lives in the OS keyring, so it carries over from the user's own agy.
 //
 // The profile holds:
-// - one agent, gemini-cc, whose tool list offers file reading, search, file
-//   edits and web tools only. agy keeps a resumed conversation on the agent
-//   that started it, so a single agent lets a read-only conversation continue
-//   in write mode;
+// - a global rule (.gemini/GEMINI.md) with Gemini's instructions. Runs use
+//   agy's default agent, not a custom one: since November 2026 agy bills a
+//   conversation run with --agent at a higher quota rate (antigravity-cli
+//   issue 1890). The default agent has more tools (shell, subagents,
+//   workflows, timers); the settings and the guard refuse them;
+// - the gemini-cc agent that plugin 0.3.28 and older ran on. agy keeps a
+//   resumed conversation on the agent that started it, so the file stays;
 // - settings that deny shell commands, browser actions and MCP tools;
-// - a PreToolUse hook (agy-guard.mjs) that checks every tool call: it blocks
-//   edits in read-only runs and keeps them inside the repository otherwise,
-//   because headless agy would approve file writes anywhere on disk.
+// - a PreToolUse hook (agy-guard.mjs) that checks every tool call: it allows
+//   only file reading, file edits and web tools, blocks edits in read-only
+//   runs and keeps them inside the repository otherwise, because headless agy
+//   would approve file writes anywhere on disk.
 //
 // The prompt goes in on stdin as one stream-json message, so its size is not
 // limited by the command line.
@@ -119,6 +123,25 @@ const HOOKS = {
     PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `node ${GUARD_FILE}`, timeout: 20 }] }]
   }
 };
+const INSTRUCTIONS = [
+  "You are Gemini, working as an independent second engineer for Claude Code (Anthropic's coding agent) on the repository in your working directory. Claude and its user sent the request.",
+  "",
+  "- Read the repository's files before making claims about it. A new request lists the repository's files: open the ones you need by absolute path. Use folder listing or file search only if your tools include them.",
+  "- Each request states whether this turn may edit files. When it says read-only, do not call the file-editing tools: describe the change instead (file, location, replacement code). When edits are allowed, keep them inside the repository, never inside any .git folder, and scoped to the request.",
+  "- There is no shell: you cannot run commands, builds or tests. Name the commands Claude should run instead.",
+  "- Work alone with file reading, file editing and web tools. Subagents, workflows, timers, task and step tools, questions to the user and messages are refused in these runs, so do not call them.",
+  "- Web search is switched off for some runs, and you may open only the web addresses a request lists. Otherwise work from the repository.",
+  "- When a tool call is refused, carry on without it. Never stop the request to report the refusal or to ask for more permissions: they cannot be granted from inside a run.",
+  "- Cite files as repository-relative path:line in plain text, not as links.",
+  "- Follow the output format the request asks for.",
+  ""
+];
+
+// Runs use agy's default agent, which reads this global rule.
+const RULES = ["# Gemini runs from Claude Code", "", ...INSTRUCTIONS].join("\n");
+
+// Only conversations started by plugin 0.3.28 or older run on this agent:
+// agy keeps a resumed conversation on the agent that started it.
 const AGENT_DEFINITION = [
   "---",
   `name: ${AGENT}`,
@@ -128,16 +151,7 @@ const AGENT_DEFINITION = [
   "subagent: false",
   "---",
   "",
-  "You are Gemini, working as an independent second engineer for Claude Code (Anthropic's coding agent) on the repository in your working directory. Claude and its user sent the request.",
-  "",
-  "- Read the repository's files before making claims about it. A new request lists the repository's files: open the ones you need by absolute path. Use folder listing or file search only if your tools include them.",
-  "- Each request states whether this turn may edit files. When it says read-only, do not call the file-editing tools: describe the change instead (file, location, replacement code). When edits are allowed, keep them inside the repository, never inside any .git folder, and scoped to the request.",
-  "- There is no shell: you cannot run commands, builds or tests. Name the commands Claude should run instead.",
-  "- Web search is switched off for some runs, and you may open only the web addresses a request lists. Otherwise work from the repository.",
-  "- When a tool call is refused, carry on without it. Never stop the request to report the refusal or to ask for more permissions: they cannot be granted from inside a run.",
-  "- Cite files as repository-relative path:line in plain text, not as links.",
-  "- Follow the output format the request asks for.",
-  ""
+  ...INSTRUCTIONS
 ].join("\n");
 
 const AGY_MISSING_MESSAGE = `The Antigravity CLI (agy) was not found. Install it with \`${AGY_INSTALL_COMMAND}\`, sign in once by running \`agy\`, then run /gemini:setup.`;
@@ -303,6 +317,7 @@ export function prepareAgyProfile(profile = agyProfileDir()) {
   writeIfChanged(settingsFile, `${JSON.stringify({ ...settings, permissions: profilePermissions(cliDir) }, null, 2)}\n`);
   writeIfChanged(path.join(configDir, "hooks.json"), `${JSON.stringify(HOOKS, null, 2)}\n`);
   const newerGuard = installGuard(path.join(configDir, GUARD_FILE));
+  writeIfChanged(path.join(profile, ".gemini", "GEMINI.md"), RULES);
   writeIfChanged(path.join(configDir, "agents", `${AGENT}.md`), AGENT_DEFINITION);
   return { profile, newerGuard };
 }
@@ -356,7 +371,7 @@ function lastLine(text) {
 // The newest agy whose behavior was checked live (npm run live-check in the
 // plugin's repository). agy updates itself, and 1.3.0 changed how it treats
 // file edits, so setup notes a newer version.
-export const AGY_CHECKED_VERSION = "1.5.11";
+export const AGY_CHECKED_VERSION = "1.5.20";
 
 function versionParts(version) {
   const match = /(\d+)\.(\d+)\.(\d+)/.exec(String(version ?? ""));
@@ -479,8 +494,7 @@ export function runAgy(options) {
     "--output-format",
     "stream-json",
     "--disable-slash-commands",
-    "--agent",
-    AGENT,
+    // No --agent: agy bills custom-agent conversations at a higher rate.
     "--model",
     model
   ];
