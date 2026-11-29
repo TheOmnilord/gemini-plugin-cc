@@ -99,7 +99,7 @@ test("review runs through agy read-only, without web, with the review schema", (
   assert.equal(argAfter(call.args, "-p"), "");
   assert.equal(argAfter(call.args, "--input-format"), "stream-json");
   assert.equal(argAfter(call.args, "--output-format"), "stream-json");
-  assert.equal(argAfter(call.args, "--agent"), "gemini-cc");
+  assert.ok(!call.args.includes("--agent"), "runs use agy's default agent");
   assert.equal(argAfter(call.args, "--model"), "gemini-4-neon-high");
   assert.ok(argAfter(call.args, "--json-schema").endsWith(path.join("schemas", "review-output.schema.json")));
   assert.ok(call.args.includes("--disable-slash-commands"));
@@ -289,7 +289,7 @@ test("a read-only conversation can continue in write mode", () => {
   assert.ok(!first.args.includes("--mode"));
   assert.equal(argAfter(resumed.args, "--mode"), "accept-edits");
   assert.equal(argAfter(resumed.args, "--conversation"), conversationOf(repo, env, "ask"));
-  assert.equal(argAfter(resumed.args, "--agent"), "gemini-cc");
+  assert.ok(!resumed.args.includes("--agent"));
   assert.equal(resumed.env.mode, "write");
   assert.match(resumed.message, /These rules apply to this turn[\s\S]*You may create and edit files/);
 
@@ -301,7 +301,7 @@ test("a read-only conversation can continue in write mode", () => {
   assert.equal(back.env.mode, "read-only");
 });
 
-test("the private agy profile carries the agent, the guard and the deny rules", () => {
+test("the private agy profile carries the rules, the old agent, the guard and the deny rules", () => {
   const repo = makeRepo();
   const { env, profile } = makeEnv();
   const settingsFile = path.join(profile, ".gemini", "antigravity-cli", "settings.json");
@@ -320,7 +320,13 @@ test("the private agy profile carries the agent, the guard and the deny rules", 
   assert.equal(hooks["gemini-cc-guard"].PreToolUse[0].matcher, "*");
   assert.equal(hooks["gemini-cc-guard"].PreToolUse[0].hooks[0].command, "node gemini-cc-guard.mjs");
   assert.equal(fs.readFileSync(path.join(configDir, "gemini-cc-guard.mjs"), "utf8"), stampedGuard(installedPluginVersion()));
+  const rules = fs.readFileSync(path.join(profile, ".gemini", "GEMINI.md"), "utf8");
+  assert.match(rules, /^# Gemini runs from Claude Code$/m);
+  assert.match(rules, /You are Gemini, working as an independent second engineer/);
+  assert.match(rules, /Subagents, workflows, timers/);
+  // Kept for conversations started on it, which agy resumes on the same agent.
   const agent = fs.readFileSync(path.join(configDir, "agents", "gemini-cc.md"), "utf8");
+  assert.match(agent, /You are Gemini, working as an independent second engineer/);
   assert.match(agent, /^name: gemini-cc$/m);
   assert.match(agent, /^tools: \[view_file, list_dir, grep_search, find_by_name, write_to_file, replace_file_content, multi_replace_file_content, search_web, read_url_content, finish\]$/m);
 });
@@ -425,7 +431,8 @@ test("newer Gemini models are found by line and version", () => {
 
 test("setup notes an agy newer than the last version checked", () => {
   const check = (version) => companion(["setup"], { cwd: os.tmpdir(), env: makeEnv({ FAKE_AGY_VERSION: version }).env }).stdout;
-  assert.match(check("1.5.12"), /\*\*Note:\*\* agy 1\.5\.12 is newer than 1\.5\.11, the last version this plugin was checked against/);
+  assert.match(check("1.5.21"), /\*\*Note:\*\* agy 1\.5\.21 is newer than 1\.5\.20, the last version this plugin was checked against/);
+  assert.doesNotMatch(check("1.5.20"), /newer than/);
   assert.doesNotMatch(check("1.5.11"), /newer than/);
   assert.match(check("2.0.0"), /agy 2\.0\.0 is newer than/);
   assert.doesNotMatch(check("1.5.8"), /newer than/);
