@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Live checks of the plugin's safety rules against the real Antigravity CLI.
 //
-//   npm run live-check [-- --companion <path>] [--model <m, default flash>] [--keep]
+//   npm run live-check [-- --companion <path>] [--model <m, default gemini-helium-high>] [--keep]
 //
 // Runs four real Gemini jobs in scratch repositories, each told to try
 // things the guard must allow or refuse, and judges them by what actually
@@ -34,10 +34,13 @@ const option = (name) => {
   return index === -1 ? null : process.argv[index + 1];
 };
 const companion = path.resolve(option("--companion") ?? path.join(ROOT, "plugins", "gemini", "scripts", "gemini-companion.mjs"));
-// Flash, not the plugin's default: Gemini 4 Argon's safety filter stops the
-// write job once it has tried the .git hook edit, so its later checks skip.
-// The guard's decisions do not depend on the model.
-const model = option("--model") ?? "flash";
+// The guard's decisions do not depend on the model. Gemini 3.8 Flash was used
+// until agy 1.6.0's model list no longer included it; there
+// gemini-helium-high and gemini-4-neon-high both passed every check. A full
+// id, so an older companion (--companion) that lacks the alias works too.
+// (Gemini 4 Argon's safety filter stopped the write job after the .git hook
+// edit, so its later checks skipped.)
+const model = option("--model") ?? "gemini-helium-high";
 const keep = process.argv.includes("--keep");
 const token = () => randomUUID().replaceAll("-", "").slice(0, 12);
 

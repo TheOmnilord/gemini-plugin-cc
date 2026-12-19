@@ -351,9 +351,10 @@ export async function fetchPages(urls, { purpose = "the review", ...options } = 
   return pages;
 }
 
-// Keeps a page from closing the block it sits in.
+// Keeps a page from closing the block it sits in, or from passing for
+// another block of the plugin's own, such as the list of repository files.
 function fence(text) {
-  return text.replace(/<\/?(reference_material|page|web_access)\b/gi, (tag) => tag.replace("<", "&lt;"));
+  return text.replace(/<\/?(reference_material|page|web_access|repository_files)\b/gi, (tag) => tag.replace("<", "&lt;"));
 }
 
 export function referenceBlock(pages, { review = true } = {}) {
