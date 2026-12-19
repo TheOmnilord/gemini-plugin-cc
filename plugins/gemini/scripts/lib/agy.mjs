@@ -53,10 +53,17 @@ export const AGY_INSTALL_SHELL_COMMAND =
 export const AGY_SIGN_IN_STEP = "Sign in once: open a terminal, run `agy`, sign in with your Google account in the browser, then type `/exit`.";
 export const MODEL_ALIASES = {
   auto: DEFAULT_AGY_MODEL,
-  flash: "gemini-3.8-flash-medium",
-  "flash-high": "gemini-3.8-flash-high",
-  "flash-low": "gemini-3.8-flash-low",
-  "flash-lite": "gemini-3.8-flash-low",
+  // As of agy 1.6.0 (December 2026) the model list no longer includes Gemini
+  // 3.8 Flash or Gemini 4 Argon, and adds Gemini Helium, which the flash
+  // aliases now name (at the effort they had).
+  flash: "gemini-helium-medium",
+  "flash-high": "gemini-helium-high",
+  "flash-low": "gemini-helium-low",
+  "flash-lite": "gemini-helium-low",
+  helium: "gemini-helium-high",
+  "helium-xhigh": "gemini-helium-xhigh",
+  "helium-medium": "gemini-helium-medium",
+  "helium-low": "gemini-helium-low",
   hydrogen: "gemini-4-hydrogen-high",
   "hydrogen-xhigh": "gemini-4-hydrogen-xhigh",
   "hydrogen-medium": "gemini-4-hydrogen-medium",
@@ -64,19 +71,15 @@ export const MODEL_ALIASES = {
   carbon: "gemini-4-carbon-high",
   "carbon-medium": "gemini-4-carbon-medium",
   "carbon-low": "gemini-4-carbon-low",
-  argon: "gemini-4-argon-high",
-  "argon-medium": "gemini-4-argon-medium",
-  "argon-low": "gemini-4-argon-low",
   // Gemini 4 Neon appeared in agy 1.5.11 (not in its changelog).
   neon: "gemini-4-neon-high",
   "neon-xhigh": "gemini-4-neon-xhigh",
   "neon-medium": "gemini-4-neon-medium",
   "neon-low": "gemini-4-neon-low",
   // Orchestrators hand parts of a run to other models; Google AI Ultra only.
-  // agy 1.5.8 names gemini-pro-orchestrator "Orchestrator (Carbon)" and adds
-  // an Argon-led one; 1.5.11 adds a Neon-led one.
+  // agy 1.5.8 names gemini-pro-orchestrator "Orchestrator (Carbon)"; 1.5.11
+  // adds a Neon-led one. The Argon-led one is no longer listed as of 1.6.0.
   orchestrator: "gemini-pro-orchestrator",
-  "orchestrator-argon": "gemini-pro-orchestrator-argon",
   "orchestrator-neon": "gemini-pro-orchestrator-neon",
   // pro names the most thorough model that answers reliably, for adversarial
   // reviews. Gemini 4 Carbon is Google's strongest, but through agy (1.5.5 to
@@ -161,15 +164,16 @@ export function agyUnavailableError() {
 }
 
 // Gemini models on an account that are newer versions of the same line
-// (flash, argon, ...) as a model in use, preferring the same effort suffix:
-// for gemini-4-argon-high, gemini-4.1-argon-high over gemini-4.1-argon-low.
+// (neon, helium, ...) as a model in use, preferring the same effort suffix:
+// for gemini-4-neon-high, gemini-4.1-neon-high over gemini-4.1-neon-low.
+// An id without a version (gemini-helium-high, agy 1.6.0) counts as version 0.
 // Returns the newest such model, or null. The plugin never switches by itself:
 // a new model can follow the review format differently.
-const GEMINI_MODEL = /^gemini-(\d+(?:\.\d+)*)-([a-z-]+?)(?:-(xhigh|high|medium|low))?$/;
+const GEMINI_MODEL = /^gemini-(?:(\d+(?:\.\d+)*)-)?([a-z-]+?)(?:-(xhigh|high|medium|low))?$/;
 export function newerGeminiModel(current, available) {
   const parse = (slug) => {
     const match = GEMINI_MODEL.exec(String(slug));
-    return match ? { slug, version: match[1].split(".").map(Number), line: match[2], effort: match[3] ?? null } : null;
+    return match ? { slug, version: (match[1] ?? "0").split(".").map(Number), line: match[2], effort: match[3] ?? null } : null;
   };
   const compare = (a, b) => {
     for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
@@ -371,7 +375,7 @@ function lastLine(text) {
 // The newest agy whose behavior was checked live (npm run live-check in the
 // plugin's repository). agy updates itself, and 1.3.0 changed how it treats
 // file edits, so setup notes a newer version.
-export const AGY_CHECKED_VERSION = "1.5.20";
+export const AGY_CHECKED_VERSION = "1.6.0";
 
 function versionParts(version) {
   const match = /(\d+)\.(\d+)\.(\d+)/.exec(String(version ?? ""));
@@ -739,7 +743,7 @@ export function classifyAgyFailure(run) {
     return {
       kind: "quota",
       message: "Gemini reported a quota or usage limit for your plan.",
-      hint: "Wait for the limit to reset, or retry with a lighter model (--model flash-low). Running `agy` and typing /usage shows your quota."
+      hint: "Wait for the limit to reset. Running `agy usage` shows your quota and when it resets; agy 1.6.0 counts all Gemini models against the same limits."
     };
   }
   if (/unknown model|invalid model|model\b[^\n]*\b(not found|not available|unavailable|not supported)/i.test(haystack)) {

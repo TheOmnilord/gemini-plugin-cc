@@ -55,20 +55,27 @@ test("maps model aliases to agy models", () => {
   assert.equal(resolveAgyModel("hydrogen-low"), "gemini-4-hydrogen-low");
   assert.equal(resolveAgyModel("pro-low"), "gemini-4-neon-low");
   assert.equal(resolveAgyModel("orchestrator"), "gemini-pro-orchestrator");
-  assert.equal(resolveAgyModel("orchestrator-argon"), "gemini-pro-orchestrator-argon");
   assert.equal(resolveAgyModel("orchestrator-neon"), "gemini-pro-orchestrator-neon");
   assert.equal(resolveAgyModel("neon"), "gemini-4-neon-high");
   assert.equal(resolveAgyModel("neon-xhigh"), "gemini-4-neon-xhigh");
   assert.equal(resolveAgyModel("neon-medium"), "gemini-4-neon-medium");
   assert.equal(resolveAgyModel("neon-low"), "gemini-4-neon-low");
-  assert.equal(resolveAgyModel("argon"), "gemini-4-argon-high");
-  assert.equal(resolveAgyModel("flash"), "gemini-3.8-flash-medium");
+  // agy 1.6.0's model list no longer includes Argon: its aliases are gone, so the name passes through.
+  assert.equal(resolveAgyModel("argon"), "argon");
+  assert.equal(resolveAgyModel("orchestrator-argon"), "orchestrator-argon");
+  // Nor Flash; the flash aliases name Helium at the effort they had.
+  assert.equal(resolveAgyModel("flash"), "gemini-helium-medium");
+  assert.equal(resolveAgyModel("flash-high"), "gemini-helium-high");
+  assert.equal(resolveAgyModel("flash-low"), "gemini-helium-low");
+  assert.equal(resolveAgyModel("helium"), "gemini-helium-high");
+  assert.equal(resolveAgyModel("helium-xhigh"), "gemini-helium-xhigh");
+  assert.equal(resolveAgyModel("helium-medium"), "gemini-helium-medium");
+  assert.equal(resolveAgyModel("helium-low"), "gemini-helium-low");
   assert.equal(resolveAgyModel("pro"), "gemini-4-neon-xhigh");
-  assert.equal(resolveAgyModel("argon-medium"), "gemini-4-argon-medium");
   assert.equal(resolveAgyModel("carbon"), "gemini-4-carbon-high");
   assert.equal(resolveAgyModel("carbon-medium"), "gemini-4-carbon-medium");
   assert.equal(resolveAgyModel("carbon-low"), "gemini-4-carbon-low");
-  assert.equal(resolveAgyModel("flash-lite"), "gemini-3.8-flash-low");
+  assert.equal(resolveAgyModel("flash-lite"), "gemini-helium-low");
   assert.equal(resolveAgyModel("gemini-3.7-flash-high"), "gemini-3.7-flash-high");
 });
 
@@ -124,11 +131,11 @@ test("adversarial reviews default to Pro unless a model is named", () => {
   fs.appendFileSync(path.join(repo, "app.js"), "// changed\n");
   const runs = [
     [["adversarial-review"], {}, "gemini-4-neon-xhigh"],
-    [["adversarial-review", "--model", "flash-low"], {}, "gemini-3.8-flash-low"],
-    [["adversarial-review"], { GEMINI_COMPANION_MODEL: "flash" }, "gemini-3.8-flash-medium"],
+    [["adversarial-review", "--model", "flash-low"], {}, "gemini-helium-low"],
+    [["adversarial-review"], { GEMINI_COMPANION_MODEL: "flash" }, "gemini-helium-medium"],
     [["review"], {}, "gemini-4-neon-high"],
     // GEMINI_COMPANION_ADVERSARIAL_MODEL covers adversarial reviews only, ahead of GEMINI_COMPANION_MODEL.
-    [["adversarial-review"], { GEMINI_COMPANION_ADVERSARIAL_MODEL: "flash-high", GEMINI_COMPANION_MODEL: "flash" }, "gemini-3.8-flash-high"],
+    [["adversarial-review"], { GEMINI_COMPANION_ADVERSARIAL_MODEL: "flash-high", GEMINI_COMPANION_MODEL: "flash" }, "gemini-helium-high"],
     [["adversarial-review", "--model", "pro-low"], { GEMINI_COMPANION_ADVERSARIAL_MODEL: "flash-high" }, "gemini-4-neon-low"],
     [["review"], { GEMINI_COMPANION_ADVERSARIAL_MODEL: "flash-high" }, "gemini-4-neon-high"]
   ];
@@ -400,13 +407,14 @@ test("setup shows the adversarial-review model and newer models on the account",
   assert.match(today, /\*\*Adversarial reviews:\*\* `gemini-4-neon-xhigh` \(default: pro\)/);
   assert.doesNotMatch(today, /Newer models|To try a newer model/);
 
-  const newer = { FAKE_AGY_EXTRA_MODELS: "gemini-4.1-neon-low,gemini-4.1-neon-high,gemini-4.1-neon-xhigh,gemini-3.10-flash-medium" };
+  const newer = { FAKE_AGY_EXTRA_MODELS: "gemini-4.1-neon-low,gemini-4.1-neon-high,gemini-4.1-neon-xhigh,gemini-1-helium-medium" };
   const later = setup(newer);
   assert.match(later, /\*\*Newer models on this account:\*\* `gemini-4\.1-neon-high` \(newer than `gemini-4-neon-high`\), `gemini-4\.1-neon-xhigh` \(newer than `gemini-4-neon-xhigh`\)\n/);
   assert.match(later, /To try a newer model, pass `--model <model>`/);
-  // Every model in use is checked: here Flash for most commands, Hydrogen xhigh for adversarial reviews.
+  // Every model in use is checked: here Helium (flash) for most commands, Neon xhigh for adversarial reviews.
+  // A versioned Helium is newer than the unversioned gemini-helium-medium.
   const flash = setup({ ...newer, GEMINI_COMPANION_MODEL: "flash", GEMINI_COMPANION_ADVERSARIAL_MODEL: "pro" });
-  assert.match(flash, /\*\*Newer models on this account:\*\* `gemini-3\.10-flash-medium` \(newer than `gemini-3\.8-flash-medium`\), `gemini-4\.1-neon-xhigh` \(newer than `gemini-4-neon-xhigh`\)/);
+  assert.match(flash, /\*\*Newer models on this account:\*\* `gemini-1-helium-medium` \(newer than `gemini-helium-medium`\), `gemini-4\.1-neon-xhigh` \(newer than `gemini-4-neon-xhigh`\)/);
 
   const missing = setup({ GEMINI_COMPANION_ADVERSARIAL_MODEL: "gemini-9-pro-high" });
   assert.match(missing, /\*\*Adversarial reviews:\*\* `gemini-9-pro-high` \(from GEMINI_COMPANION_ADVERSARIAL_MODEL\), not offered to this account/);
@@ -427,11 +435,19 @@ test("newer Gemini models are found by line and version", () => {
   const hydrogen = ["gemini-4-hydrogen-high", "gemini-4.1-hydrogen-high", "gemini-4.1-hydrogen-xhigh", "gemini-4.2-argon-xhigh"];
   assert.equal(newerGeminiModel("gemini-4-hydrogen-xhigh", hydrogen), "gemini-4.1-hydrogen-xhigh");
   assert.equal(newerGeminiModel("gemini-4-hydrogen-high", hydrogen), "gemini-4.1-hydrogen-high");
+  // agy 1.6.0 names Helium without a version: it counts as version 0.
+  const helium = ["gemini-helium-high", "gemini-helium-low", "gemini-pro-orchestrator", "gemini-pro-orchestrator-neon"];
+  assert.equal(newerGeminiModel("gemini-helium-high", helium), null);
+  assert.equal(newerGeminiModel("gemini-helium-high", [...helium, "gemini-2-helium-low", "gemini-2-helium-high"]), "gemini-2-helium-high");
+  assert.equal(newerGeminiModel("gemini-2-helium-high", [...helium, "gemini-2-helium-high"]), null);
+  assert.equal(newerGeminiModel("gemini-pro-orchestrator", helium), null);
 });
 
 test("setup notes an agy newer than the last version checked", () => {
   const check = (version) => companion(["setup"], { cwd: os.tmpdir(), env: makeEnv({ FAKE_AGY_VERSION: version }).env }).stdout;
-  assert.match(check("1.5.21"), /\*\*Note:\*\* agy 1\.5\.21 is newer than 1\.5\.20, the last version this plugin was checked against/);
+  assert.match(check("1.6.1"), /\*\*Note:\*\* agy 1\.6\.1 is newer than 1\.6\.0, the last version this plugin was checked against/);
+  assert.doesNotMatch(check("1.6.0"), /newer than/);
+  assert.doesNotMatch(check("1.5.32"), /newer than/);
   assert.doesNotMatch(check("1.5.20"), /newer than/);
   assert.doesNotMatch(check("1.5.11"), /newer than/);
   assert.match(check("2.0.0"), /agy 2\.0\.0 is newer than/);
